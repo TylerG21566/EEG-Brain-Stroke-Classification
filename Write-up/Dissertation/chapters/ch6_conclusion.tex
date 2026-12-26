@@ -1,0 +1,48 @@
+\chapter{Conclusion and Future Work}
+\label{ch:conclusion}
+
+\section{Summary of the Work}
+
+This project moved an EEG stroke classification pipeline from a small, probably synthetic public dataset onto the TUH EEG Corpus. It compared hand-made features with deep networks on the same patients, and measured how much the patients' age and sex explain. On 289 patients, the feature pipeline reached a pooled AUC of 0.818, ShallowConvNet 0.898, age and sex alone 0.789, and ShallowConvNet stacked with age and sex 0.924.
+
+\section{Achievements Against the Objectives}
+
+\todo{one paragraph per objective from Section~1.3.2, saying met / partly met and pointing to the result}
+\begin{enumerate}[label=\arabic*)]
+  \item \textbf{TUH dataset:} met. The published labels were matched to 356 sessions, and the pipeline handles mixed rates, montages and multi-file sessions.
+  \item \textbf{No leakage:} met. All splits are by patient, and selection, tuning and stacking happen inside training folds only.
+  \item \textbf{Five classifiers and three networks on identical folds:} met (Tables~\ref{tab:featmodels} and~\ref{tab:deep}).
+  \item \textbf{Demographic baseline and stacked model:} met for every feature model and for ShallowConvNet. Not yet run for EEGNet and ChronoNet over all folds.
+  \item \textbf{Threshold-free headline metric:} met.
+  \item \textbf{Tuning:} met for XGBoost and ShallowConvNet; ChronoNet not tuned.
+  \item \textbf{Recording length:} met for the feature pipeline; ShallowConvNet at 5 and 20 minutes only.
+\end{enumerate}
+
+\section{Critical Reflection}
+
+\todo{what went well, what you would do differently: e.g. fixing one subject set early, running repeats for the deep nets from the start, the GPU thermal shutdown and the throttle/resume features it led to}
+
+\section{Limitations and Improvements}
+
+\begin{itemize}
+  \item One cross-validation repeat for the deep networks and for Set B.
+  \item Results split across two subject sets.
+  \item No direct test of whether the EEG model has learned age.
+  \item Healthy subjects are clinical patients with normal EEG, not population controls, and stroke timing is unknown.
+  \item A single centre, so no external validation.
+\end{itemize}
+
+\section{Future Work}
+
+\begin{enumerate}
+  \item \textbf{Confound checks.} Report EEG-only AUC within age bands and within each sex, and on an age- and sex-matched subset \citep{chyzhyk2022}. Check whether the network's scores track age within the healthy group.
+  \item \textbf{Significance.} Test the gain from stacking with a DeLong test \citep{delong1988} or a bootstrap on the out-of-fold scores.
+  \item \textbf{More repeats} for the deep networks, and all experiments on one subject set.
+  \item \textbf{Epoch-level XGBoost}, to separate the effect of the training unit from that of the learned features.
+  \item \textbf{The EKG model}, a third base model on heart-rate variability, which the pipeline already supports.
+  \item \textbf{External validation} on a second cohort, and a stroke-versus-mimic task closer to triage.
+\end{enumerate}
+
+\section{Final Conclusion}
+
+\todo{two or three sentences: the headline numbers and what they mean}

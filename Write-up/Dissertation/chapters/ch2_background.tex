@@ -1,0 +1,233 @@
+\chapter{Background}
+\label{ch:background}
+
+Chapter~\ref{ch:intro} argued that a high score is not enough: a stroke classifier also has to be shown to have learned stroke. Judging that needs some knowledge of the disease, of the signal, of the models and of the ways an evaluation can mislead. This chapter covers each in turn. It is written for a reader who knows machine learning but not neurology, and it introduces each idea where the later chapters need it.
+
+The chapter has six parts. Section~\ref{sec:bg-stroke} explains why stroke is a race against time. Section~\ref{sec:bg-eeg} describes what EEG measures, including the parts of the signal that have nothing to do with the brain. Section~\ref{sec:bg-tuh} introduces the hospital archive the data come from. Section~\ref{sec:bg-learn} sets out the two ways of learning from EEG compared in this work, and Section~\ref{sec:bg-eval} the ways of evaluating them fairly. Section~\ref{sec:confounds} brings these together: shortcuts, confounds, and how stacking can measure them.
+
+\section{Stroke and Why Time Matters}
+\label{sec:bg-stroke}
+
+About 85\% of strokes are ischaemic: a clot lodges in an artery and the tissue beyond it is starved of blood. The rest are haemorrhagic, where a vessel ruptures and bleeds into the brain. \todo{cite the 85\% split} The two need opposite treatments. An ischaemic stroke is treated by dissolving or removing the clot, which would make a bleed worse, so a scan has to rule out haemorrhage before treatment can start.
+
+Around the dead tissue at the centre of an ischaemic stroke there is usually a region that has stopped working but is still alive. That region can be saved if blood flow returns quickly, and it shrinks with every minute it does not \citep{donnan2008,saver2006}. This is why speed dominates stroke care, and why so much research targets the period before the patient reaches a scanner.
+
+Paramedics currently decide where to take a suspected stroke using bedside scoring scales. These miss a substantial share of strokes \citep{peterson2024}, and they cannot reliably pick out the large-vessel occlusions that need a specialist thrombectomy centre. An objective test that could be done in the ambulance would help with both decisions. Portable EEG is one candidate, and it has been trialled in emergency departments \citep{erani2020,vanmeenen2022} and ambulances \citep{vanstigt2023}.
+
+The TUH labels used in this work do not record the type of stroke or how long after onset the recording was made, so the task here is simply stroke against healthy. \todo{check whether the EMATS tables include subtype}
+
+\section{EEG as a Signal}
+\label{sec:bg-eeg}
+
+\subsection{Where the signal comes from}
+
+When large populations of cortical neurons receive synchronised input, the resulting currents add up. Under an electrode they produce a voltage that can be measured through the skull and scalp \citep{britton2016}. By the time it reaches the scalp it has been smeared and weakened to tens of microvolts, so each electrode records a blurred sum of activity from a wide area of cortex, mixed with anything else that produces voltage near the head.
+
+That mixture is the reason this section exists. A classifier sees only voltages, and it has no way to tell which parts came from the brain. Everything below is therefore described from one angle: what part of the recorded signal reflects the brain, and what part reflects something else.
+
+\subsection{Electrodes and references}
+
+Clinical recordings place electrodes according to the 10--20 system \citep{klem1999}. Its 19 sites are named after the region of the head beneath them: frontal pole (FP), frontal (F), central (C), parietal (P), temporal (T) and occipital (O). Left-hemisphere sites carry odd numbers, right-hemisphere sites even numbers, and midline sites the letter Z (Figure~\ref{fig:1020}). Every recording used in this work contains all 19.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=1.25, el/.style={circle, draw, fill=gray!25, minimum size=0.8cm, inner sep=0pt, font=\scriptsize}]
+\draw[thick] (0,0) circle (2.4);
+\draw[thick] (-0.25,2.38) -- (0,2.75) -- (0.25,2.38); % nose
+\draw[thick] (-2.4,0.3) arc (90:270:0.15 and 0.3); \draw[thick] (2.4,0.3) arc (90:-90:0.15 and 0.3); % ears
+\foreach \n/\x/\y in {FP1/-0.7/2.0, FP2/0.7/2.0, F7/-1.65/1.2, F3/-0.85/1.0, FZ/0/0.95, F4/0.85/1.0, F8/1.65/1.2,
+  T3/-2.0/0, C3/-1.0/0, CZ/0/0, C4/1.0/0, T4/2.0/0,
+  T5/-1.65/-1.2, P3/-0.85/-1.0, PZ/0/-0.95, P4/0.85/-1.0, T6/1.65/-1.2, O1/-0.7/-2.0, O2/0.7/-2.0}
+  \node[el] at (\x,\y) {\n};
+\node[font=\small] at (0,-2.9) {Left \hspace{3.2cm} Right};
+\end{tikzpicture}
+\caption{The 19 sites of the 10--20 system, viewed from above with the nose at the top. Mirror-image pairs such as C3 and C4 are compared to measure asymmetry between the hemispheres.}
+\label{fig:1020}
+\end{figure}
+
+A voltage is always a difference, so every channel is measured against a reference. The choice of reference changes every channel at once. TUH uses two schemes: an average of the electrodes (\texttt{tcp\_ar}) and the two earlobes linked together (\texttt{tcp\_le}). In the labelled subset the schemes are not spread evenly across the classes: 62\% of stroke files use linked ears, while 55\% of healthy files use the average. A model could learn to recognise the reference scheme, and through it the label, without learning anything about stroke.
+
+The common average reference removes most of that difference. At each time point it subtracts the mean of all channels from every channel \citep{yao2019}. A reference adds the same signal to every channel, so after subtracting the common average, two recordings that differ only in reference become almost identical.
+
+\subsection{Rhythms}
+
+Much of the information in resting EEG lies in how its power is spread across frequencies. Clinicians describe it in four conventional bands (Table~\ref{tab:bands}). Faster gamma activity is mostly muscle noise at the scalp, and is removed here by a 30\,Hz low-pass filter.
+
+\begin{table}[ht]
+\centering
+\caption{The four conventional EEG bands. In this work delta starts at 1\,Hz, the high-pass edge of the filter.}
+\label{tab:bands}
+\begin{tabular}{llp{8.3cm}}
+\toprule
+Band & Range (Hz) & In an awake, resting adult \\
+\midrule
+Delta & 1--4 & Little; prominent delta while awake suggests damage or dysfunction \\
+Theta & 4--8 & Some, increasing with drowsiness \\
+Alpha & 8--13 & The dominant rhythm over the back of the head, strongest with eyes closed \\
+Beta & 13--30 & Low-amplitude activity, more with alertness and some medications \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What stroke does to the EEG}
+
+Cortex that loses its blood supply quickly changes its electrical activity. The changes most often reported, and those the hand-made features in this work target, are of three kinds \citep{finnigan2013}.
+
+\textbf{Slowing.} Power shifts from alpha and beta into delta and theta, most strongly near the lesion. A single ratio summarises the shift: delta plus theta power divided by alpha plus beta power.
+
+\textbf{Asymmetry.} Because a stroke is usually confined to one hemisphere, the spectra at mirror-image sites, such as C3 and C4, drift apart. The brain symmetry index \citep{vanputten2007} compares the spectra of mirror-image pairs and is zero for a perfectly symmetric brain.
+
+\textbf{Changes in shape.} The amplitude distribution of the signal (its skewness, kurtosis and entropy) and the steepness of the spectrum's $1/f$ background also change after brain injury, though less specifically.
+
+\subsection{What else changes the EEG}
+
+Each of the changes above can also arise for reasons other than stroke, and this matters for interpreting any classifier.
+
+\begin{itemize}
+  \item \textbf{Artefacts.} Eye blinks and movements produce large slow waves over the frontal sites, which look like delta. Muscle tension adds broadband high-frequency noise, and mains wiring a sharp peak at 60\,Hz. The pipeline band-pass filters the signal to 1--30\,Hz and removes part of the eye artefact by regressing each channel on the frontal-pole signals.
+  \item \textbf{Drowsiness and medication.} Both slow the EEG. Hospital patients are often drowsy or medicated, and stroke patients may be more so than people sent for a routine EEG.
+  \item \textbf{Age.} The EEG slows with age, and the $1/f$ background flattens \citep{donoghue2020}. In this dataset the stroke patients are on average 19 years older than the healthy subjects, so age alone produces part of the difference that a stroke classifier is meant to detect.
+\end{itemize}
+
+Preprocessing can remove artefacts and reference differences, but not drowsiness or age, because those are genuine changes in brain activity. They have to be dealt with in the evaluation instead (Section~\ref{sec:confounds}).
+
+\section{Clinical Archives and the TUH Corpus}
+\label{sec:bg-tuh}
+
+Most EEG stroke studies record their own cohort of a few dozen people under one protocol. The alternative is to reuse recordings made for clinical care. The Temple University Hospital EEG Corpus \citep{obeid2016} is the largest public archive of this kind. It contains the routine clinical EEGs recorded at one hospital in Philadelphia between 2002 and 2017: about 70,000 files from 15,000 patients, roughly 27,000 hours in total.
+
+The corpus has no diagnosis labels. Each session comes with the neurologist's free-text report. \citet{vivaldi2021} and \citet{caiola2023} read a subset of these reports and published tables of sessions judged to show stroke, a normal EEG, or traumatic brain injury. Those tables provide the labels used here. Chapter~\ref{ch:method} explains how they were matched to the current version of the corpus.
+
+An archive trades control for scale. Recordings range from a few minutes to many hours, and were made on different machines at 250 to 1,000\,Hz, with either reference scheme. ``Healthy'' means a patient whose EEG was reported as normal, not a volunteer from the public. Each of these differences could separate the classes for reasons unrelated to stroke, which is why the evaluation in this work is built around testing for them.
+
+\section{Two Ways to Learn from EEG}
+\label{sec:bg-learn}
+
+Both approaches compared in this work start the same way: each recording is cut into short windows. They differ in what happens to a window next. The first approach describes each window with numbers chosen by hand and learns from those. The second gives the raw window to a neural network and lets it learn its own description.
+
+\subsection{Windows}
+
+A recording is far too long to use as one input, and resting EEG has no events to align to. So the continuous signal is cut into fixed-length windows, or \emph{epochs}, by sliding a window along it. Two settings control this: how long each window is, and how far it moves between one window and the next. If it moves less than its own length, consecutive windows overlap and share data. Overlap yields more windows from the same recording, but the extra windows are not independent of each other.
+
+\citet{alhamed2026} studied these two settings on a fixed pipeline and found 3-second windows with 50\% overlap best. That setting is used throughout this work, so that moving to TUH is the only change made to his pipeline.
+
+A separate question is how much recording each person needs to contribute. TUH sessions range from minutes to hours, while a triage test would have minutes at most. Chapter~\ref{ch:results} tests this directly by cutting every session to 5, 10, 15 and 20 minutes.
+
+\subsection{Hand-made features and classical models}
+\label{sec:classical}
+
+In the first approach, each window is described by a fixed list of measurements targeting the stroke signatures above: band powers and their ratios, the $1/f$ slope, symmetry indices, and shape statistics. A person has hundreds of windows but is only one example of their class. So each measurement is summarised across that person's windows by a few quantiles, giving one row of features per person.
+
+With over 1,500 features and only a few hundred people, most features carry noise, and a model fitted on all of them would overfit. Mutual information measures how much knowing a feature reduces uncertainty about the label, without assuming the relationship is linear. Keeping only the top 30 features by mutual information cuts the noise before any model is fitted \citep{pedregosa2011}.
+
+Five classifiers are compared on these features, covering the main families of model:
+\begin{itemize}
+  \item \textbf{XGBoost} builds an ensemble of shallow decision trees one at a time, each correcting the errors left by the trees before it \citep{chen2016}. It is the model of \citet{alhamed2026}, and on small tables of features it is often hard to beat \citep{shwartzziv2022}.
+  \item \textbf{Random forest} averages many deep trees, each fitted to a random resample of the people and a random subset of the features \citep{breiman2001}.
+  \item \textbf{A support vector machine} with a radial basis function kernel separates the classes with the widest possible margin in a transformed feature space \citep{cortes1995}.
+  \item \textbf{Logistic regression} models the log-odds of stroke as a weighted sum of the features.
+  \item \textbf{Linear discriminant analysis} treats each class as a Gaussian cloud with a shared shape. That shape is estimated with shrinkage, which keeps the estimate stable when features outnumber people \citep{ledoit2004}.
+\end{itemize}
+
+There are about two stroke patients for every healthy subject, and a model left alone will favour the larger class \citep{he2009}. Every model here weights each class by the inverse of its frequency, so both classes count equally in training.
+
+\subsection{Learning from the raw signal}
+\label{sec:deep}
+
+In the second approach, no features are chosen. A neural network receives the window itself (19 channels by a few hundred samples) and learns which patterns in it predict the label. A convolutional network does this with small learned filters that slide along time and combine channels. A recurrent network, such as one built from gated recurrent units \citep{cho2014}, reads the window step by step and carries a summary forward.
+
+Networks are fitted by gradient descent, here with the Adam optimiser \citep{kingma2015}, and with few patients they can memorise the training set. Training is therefore monitored on a held-out group of patients and stopped once performance on that group stops improving.
+
+Each window inherits the label of the person it came from, and a person's prediction is the average over their windows. A network therefore trains on tens of thousands of examples where a feature model trains on a few hundred. That difference is a possible explanation of any gap between the approaches, and Chapter~\ref{ch:results} returns to it.
+
+Three published architectures are compared:
+\begin{itemize}
+  \item \textbf{ShallowConvNet} \citep{schirrmeister2017} applies a filter along time, then a filter across channels, then squares, averages and takes the logarithm. These are the steps of computing band power in a learned frequency band over a learned combination of electrodes, so it is close to a learned version of the hand-made spectral features.
+  \item \textbf{EEGNet} \citep{lawhern2018} learns frequency and spatial filters with very few weights, about 1,600 in total, which suits small datasets.
+  \item \textbf{ChronoNet} \citep{roy2019} shortens the window with parallel convolutions of different lengths, then reads it with four stacked recurrent layers. It was designed for detecting abnormal EEG on TUH.
+\end{itemize}
+ShallowConvNet and ChronoNet have both been applied to abnormal-EEG detection on TUH before \citep{schirrmeister2017path,roy2019,gemein2020}.
+
+\section{Evaluating Honestly}
+\label{sec:bg-eval}
+
+\subsection{The unit of independence}
+
+A model is useful if it works on people it has never seen. An evaluation must therefore keep every person entirely on one side of each split: in TUH, all of a patient's sessions and files. If windows or sessions from one patient fall on both sides, the model can succeed by recognising the individual, and the score overstates how it would do on a new patient \citep{saeb2017}.
+
+\subsection{Cross-validation, and what may be fitted where}
+
+With a few hundred patients, a single train/test split wastes data and gives a noisy score. In $k$-fold cross-validation, the patients are divided into $k$ groups. Each group in turn is held out for testing while the model is fitted on the rest, so every patient is tested exactly once. Folds are formed by patient and stratified, so each keeps roughly the overall class balance.
+
+Any step that learns from data counts as part of the model, and has to be refitted inside each training fold. In this work that means feature selection, hyperparameter tuning, and the stacking combiner of Section~\ref{sec:stacking}. Where a step needs its own scores to choose with, an inner cross-validation on the training patients provides them, so the test fold stays untouched. Choosing with the test data instead inflates the reported score \citep{varma2006,cawley2010,vabalas2019}.
+
+\subsection{How far to trust the numbers}
+
+Even a correct cross-validation on a few hundred people gives an uncertain estimate. The scores of different folds are not independent, because the folds share training data, so their spread understates the true uncertainty \citep{bengio2004}. At this sample size, differences of a few hundredths of AUC can arise by chance \citep{varoquaux2018}. The same applies to tuning. Over good default settings, the expected gain is often smaller than this noise \citep{probst2019}, and a setting chosen because it scored best on the inner folds will look better there than it really is.
+
+\subsection{Metrics}
+
+Every model in this work outputs a probability of stroke for each person. Some metrics need that probability turned into a yes/no decision at a threshold; one does not (Table~\ref{tab:metrics}). The headline metric is the area under the ROC curve (AUC). It is the probability that a randomly chosen stroke patient receives a higher score than a randomly chosen healthy subject \citep{hanley1982}, so it needs no threshold. Sensitivity, specificity and the two accuracies all use the same cut-off, 0.5, for every model. AUC is computed in two ways: per test fold and then averaged (\emph{per-fold}), or once over every person's out-of-fold score (\emph{pooled}).
+
+\begin{table}[ht]
+\centering
+\caption{Metrics used in this work. Counts are of people, not windows.}
+\label{tab:metrics}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Metric & Definition & Answers \\
+\midrule
+AUC & Area under the ROC curve & Are stroke patients ranked above healthy subjects? \\
+Sensitivity & Stroke patients flagged / all stroke patients & How many strokes are caught? \\
+Specificity & Healthy subjects cleared / all healthy subjects & How many healthy people are spared a false alarm? \\
+Balanced accuracy & Mean of sensitivity and specificity & Overall correctness, with both classes counting equally \\
+Accuracy & Correct / all & Overall correctness; inflated by the larger class \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Shortcuts and Confounds}
+\label{sec:confounds}
+
+\subsection{Shortcut learning}
+
+A model learns whatever separates the classes in its training data. It has no notion of which differences are meaningful. A model trained to detect pneumonia in chest X-rays learned to recognise which hospital an image came from, because the hospitals had different pneumonia rates \citep{zech2018}. This failure is common enough to have a name, \emph{shortcut learning} \citep{geirhos2020}. A shortcut can give excellent cross-validated scores, since it is present in the test folds too, and then fail on data where it is absent.
+
+\subsection{Confounds in this dataset}
+
+A confound is a variable that is linked to both the input and the label. Section~\ref{sec:bg-eeg} identified several in the TUH stroke subset:
+\begin{itemize}
+  \item \textbf{reference scheme}, unevenly split between the classes, and largely removed by the common average reference;
+  \item \textbf{sample rate and recording length}, which differ between files, and are equalised by resampling and by capping each session's length;
+  \item \textbf{age and sex}: stroke patients average 66 years against 47, and 52\% are male against 35\%. These are genuine features of the brain signal, so preprocessing cannot remove them.
+\end{itemize}
+
+There are three ways to handle a confound that remains. It can be removed from the data, by matching the groups on it \citep{caiola2023} or regressing it out inside each fold \citep{snoek2019}. It can be tested for, by scoring the model on a subset where the confound no longer predicts the label \citep{chyzhyk2022}. Or it can be measured, by building a model of the confound alone and asking how far the EEG model goes beyond it. This project takes the third route, and the method it uses is stacking.
+
+\subsection{Stacking as a measurement}
+\label{sec:stacking}
+
+Stacking \citep{wolpert1992} combines models by learning how to weight their predictions. Here there are two base models: an EEG model, and a logistic regression that sees only age and sex. A second logistic regression, the \emph{combiner}, takes the two base models' predictions and outputs the final probability (Figure~\ref{fig:stacking}). The same idea has been used to combine different brain-imaging modalities \citep{engemann2020}.
+
+The combiner must be fitted on predictions the base models made for people they were not trained on. Otherwise it learns to trust whichever base model has memorised its training set best. Inside each outer training fold, an inner 5-fold cross-validation produces such out-of-fold predictions from both base models, and the combiner is fitted on those. Both base models are then refitted on the whole training fold, and the combiner joins their predictions for the test patients.
+
+Used this way, stacking gives three scores on the same folds: age and sex alone, EEG alone, and both together. If the EEG model had learned nothing beyond age and sex, it would score no better than the demographic model, and adding it would not help. The size of the gap between these scores measures how much the EEG contributes beyond the confound.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm, box/.style={draw, rounded corners, align=center, minimum height=1cm, font=\small, fill=gray!10}, >={Stealth}]
+\node[box] (eeg) {EEG\\(raw windows or features)};
+\node[box, below=1.2cm of eeg] (demo) {Age, sex\\(EDF header)};
+\node[box, right=of eeg] (m1) {EEG model\\$p_{\text{EEG}}$};
+\node[box, right=of demo] (m2) {Logistic regression\\$p_{\text{demo}}$};
+\node[box, right=1.4cm of $(m1)!0.5!(m2)$] (comb) {Combiner\\(logistic regression\\on log-odds)};
+\node[box, right=of comb] (out) {$P(\text{stroke})$};
+\draw[->] (eeg) -- (m1); \draw[->] (demo) -- (m2);
+\draw[->] (m1) -- (comb); \draw[->] (m2) -- (comb); \draw[->] (comb) -- (out);
+\node[font=\scriptsize, align=center, below=0.2cm of comb] {fitted on out-of-fold\\scores (inner 5-fold CV)};
+\end{tikzpicture}
+\caption{Stacking an EEG model with a model of age and sex. Comparing the demographic model alone, the EEG model alone and the combination shows how much the EEG adds beyond the confound.}
+\label{fig:stacking}
+\end{figure}
+
+Stacking does not show what the EEG model has learned. A model that reads age from the EEG more precisely than the recorded age, or that recognises the recording equipment, would still add to the demographic model. Chapter~\ref{ch:conclusion} lists the further checks that would address this.

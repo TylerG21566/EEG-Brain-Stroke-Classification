@@ -1,0 +1,207 @@
+\chapter{Results and Discussion}
+\label{ch:results}
+
+This chapter presents the results of each experiment in turn, then discusses what they mean and what they cannot rule out. All results are subject-level and out-of-fold. Two subject sets are used, and each table says which:
+\begin{itemize}
+  \item \textbf{Set A}: 354 sessions, every labelled session with an EKG channel (several per patient for some), with patients kept within one fold;
+  \item \textbf{Set B}: 289 patients, one session each (Table~\ref{tab:subjects}).
+\end{itemize}
+\todo{if time allows, rerun Sections 5.1--5.3 on Set B so the whole chapter uses one set}
+
+\section{Results}
+
+\subsection{Feature-based classifiers}
+
+Table~\ref{tab:featmodels} compares the five classifiers on the same features and folds, with no demographic model.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Feature-based classifiers, EEG only (Set A, 5 folds $\times$ 10 repeats). Threshold metrics at 0.5.}
+\label{tab:featmodels}
+\begin{tabular}{llccccc}
+\toprule
+Model & Type & Pooled AUC & Per-fold AUC & Bal.\ acc. & Sens. & Spec. \\
+\midrule
+Random forest & Tree & \textbf{0.822} & $0.827 \pm 0.053$ & 0.745 & 0.808 & 0.681 \\
+SVM & Kernel & 0.815 & $0.823 \pm 0.054$ & 0.741 & 0.861 & 0.621 \\
+Logistic regression & Linear & 0.814 & $0.816 \pm 0.057$ & 0.744 & 0.726 & 0.763 \\
+LDA & Linear & 0.808 & $0.813 \pm 0.055$ & 0.743 & 0.717 & 0.770 \\
+XGBoost & Tree & 0.807 & $0.816 \pm 0.049$ & 0.742 & 0.748 & 0.735 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All five perform about the same. Their pooled AUCs are within 0.015 of each other, and their balanced accuracies range only from 0.741 to 0.745. The spread across folds ($\pm 0.05$) is several times larger than any gap between models. The random forest beat XGBoost in 35 of 50 folds, which is a small but consistent edge. The linear models match the trees, so the relationship between the selected features and the label is close to linear. The models differ mainly in where their scores fall relative to the 0.5 threshold, which shows up as different sensitivity--specificity trade-offs. On Set B, XGBoost reached a pooled AUC of 0.818 (5 folds, 1 repeat).
+
+\subsection{Deep networks}
+
+Table~\ref{tab:deep} compares the three networks with the feature models on the same five folds (repeat 0 of Set A).
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Deep networks against the feature models (Set A, repeat 0, 5 folds), EEG only.}
+\label{tab:deep}
+\begin{tabular}{llccccc}
+\toprule
+Model & Type & Pooled AUC & Per-fold AUC & Bal.\ acc. & Sens. & Spec. \\
+\midrule
+ShallowConvNet & CNN & \textbf{0.893} & $0.895 \pm 0.030$ & 0.802 & 0.840 & 0.764 \\
+ChronoNet & CNN + GRU & 0.886 & $0.895 \pm 0.038$ & \textbf{0.813} & 0.807 & 0.818 \\
+EEGNet & CNN & 0.882 & $0.882 \pm 0.034$ & 0.781 & 0.807 & 0.755 \\
+SVM & Kernel & 0.814 & $0.813 \pm 0.061$ & 0.742 & 0.856 & 0.627 \\
+Random forest & Tree & 0.808 & $0.815 \pm 0.053$ & 0.740 & 0.815 & 0.664 \\
+Logistic regression & Linear & 0.800 & $0.799 \pm 0.046$ & 0.755 & 0.737 & 0.773 \\
+LDA & Linear & 0.798 & $0.797 \pm 0.037$ & 0.745 & 0.709 & 0.782 \\
+XGBoost & Tree & 0.796 & $0.803 \pm 0.037$ & 0.737 & 0.738 & 0.736 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three networks beat XGBoost in all five folds, by 0.04--0.16 AUC per fold, and beat every feature model by 0.07--0.10 pooled AUC. They are about level with each other. No network wins every fold, so the recurrent layers of ChronoNet add nothing measurable over a convolution-only network on 3-second windows. This fits \citet{roy2019}, whose case for recurrence rests on 60-second windows. ChronoNet has about 80 times EEGNet's parameters and trains several times slower, for the same AUC. On Set B, ShallowConvNet reached a pooled AUC of 0.898.
+
+\subsection{Adding age and sex}
+
+Table~\ref{tab:demo} shows every feature model with the demographic model stacked in.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Feature models with and without the demographic model (Set A, 5 folds $\times$ 10 repeats).}
+\label{tab:demo}
+\begin{tabular}{lcccccc}
+\toprule
+Model & EEG only & + age, sex & Gain & Folds better & Sens. & Spec. \\
+\midrule
+Random forest & 0.822 & \textbf{0.891} & +0.069 & 46/50 & 0.902 & 0.644 \\
+SVM & 0.815 & 0.886 & +0.070 & 47/50 & 0.887 & 0.659 \\
+XGBoost & 0.807 & 0.883 & +0.076 & 48/50 & 0.880 & 0.650 \\
+LDA & 0.808 & 0.879 & +0.072 & 45/50 & 0.906 & 0.623 \\
+Logistic regression & 0.814 & 0.870 & +0.057 & 42/50 & 0.909 & 0.604 \\
+\emph{Age and sex alone} & & \emph{0.771} & & & \emph{0.925} & \emph{0.455} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Age and sex alone reach an AUC of 0.771, and the feature models alone about 0.81, but together they reach about 0.88. Every feature model gains 0.06--0.08, and the stacked model beats EEG alone in 42--48 of 50 folds. The combiner gives the two sources similar weights. So the handcrafted features carry information that age and sex do not, and age and sex add information the features miss.
+
+Table~\ref{tab:shallowdemo} shows the same for ShallowConvNet on Set B.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{ShallowConvNet with and without the demographic model (Set B, 5 folds). The EEG-only scores are the stacked run's EEG base model.}
+\label{tab:shallowdemo}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Pooled AUC & Per-fold AUC & Accuracy & Bal.\ acc. & Sens. & Spec. \\
+\midrule
+ShallowConvNet + age, sex & \textbf{0.924} & $0.924 \pm 0.050$ & 0.858 & 0.839 & 0.897 & 0.782 \\
+ShallowConvNet & 0.898 & $0.905 \pm 0.054$ & 0.827 & 0.829 & 0.824 & 0.834 \\
+\emph{Age and sex alone} & \emph{0.789} & $0.784 \pm 0.074$ & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The network gains less from age and sex than the feature models do: +0.026 pooled AUC, though in all five folds. One reading is that the network already picks up part of what age explains from the raw signal, such as age-related slowing, while the hand-made features capture less of it. The EEG alone is 0.11 AUC above age and sex alone, the clearest sign in this work that the EEG carries real information about stroke.
+
+With stacking, specificity falls, and for the feature models sensitivity rises: for XGBoost, specificity drops from 0.735 to 0.650. The combiner is not class-weighted, so with two-thirds stroke subjects its scores lean towards stroke at the 0.5 threshold. AUC rose, so this is a threshold effect rather than a loss of separation.
+
+\subsection{Hyperparameter tuning}
+
+\textbf{XGBoost} (Set A, 5 folds $\times$ 10 repeats). Nested tuning raised the pooled AUC from 0.807 to 0.809. Tuning was better in 29 of 50 folds, and the Wilcoxon test over repeats gave $p = 0.85$. The chosen settings' mean inner AUC was 0.853, but their outer test AUC was 0.824, the same as the fixed settings: the inner gain was selection optimism \citep{cawley2010}. The chosen settings varied widely between folds (for example, 89 to 985 trees), so the AUC surface is flat. The fixed settings perform as well and run about 300 times faster.
+
+\textbf{ShallowConvNet} (Set B, 5 folds). Tuning kept the default architecture (40 filters, 0.1\,s kernel) in every fold. It changed only the learning rate, to a different value in each fold where it changed it at all (Table~\ref{tab:shallowtune}). The pooled AUC was 0.903 tuned against 0.898 untuned, which is within the noise.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{ShallowConvNet test AUC per fold, untuned and tuned (Set B). Folds 2 and 4 kept the defaults, so they match exactly.}
+\label{tab:shallowtune}
+\begin{tabular}{cccc}
+\toprule
+Fold & Chosen learning rate & Untuned & Tuned \\
+\midrule
+1 & $3 \times 10^{-3}$ & 0.924 & 0.929 \\
+2 & $10^{-3}$ (default) & 0.942 & 0.942 \\
+3 & $10^{-4}$ & 0.819 & 0.781 \\
+4 & $10^{-3}$ (default) & 0.885 & 0.885 \\
+5 & $10^{-2}$ & 0.953 & 0.960 \\
+\midrule
+Pooled & & 0.898 & 0.903 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Recording length}
+
+Figure~\ref{fig:length} and Table~\ref{tab:length} show how performance changes with the minutes of EEG per session (Set B).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.75\textwidth, height=6cm,
+  xlabel={Minutes of EEG per session}, ylabel={Pooled AUC},
+  xtick={5,10,15,20}, xmin=3, xmax=22, ymin=0.74, ymax=0.94,
+  legend style={at={(0.98,0.03)}, anchor=south east, font=\small},
+  grid=major, grid style={gray!20},
+]
+\addplot[mark=square*, thick] coordinates {(5,0.908) (20,0.924)};
+\addlegendentry{ShallowConvNet + age, sex}
+\addplot[mark=triangle*, thick, dashed] coordinates {(5,0.887) (20,0.898)};
+\addlegendentry{ShallowConvNet}
+\addplot[mark=*, thick, gray] coordinates {(5,0.767) (10,0.785) (15,0.806) (20,0.818)};
+\addlegendentry{XGBoost (features)}
+\end{axis}
+\end{tikzpicture}
+\caption{Pooled AUC against recording length (Set B, same folds throughout). ShallowConvNet was run at 5 and 20 minutes only.}
+\label{fig:length}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Performance by recording length (Set B, 5 folds). ShallowConvNet was not run at 10 and 15 minutes.}
+\label{tab:length}
+\begin{tabular}{llcccc}
+\toprule
+Model & Minutes & Pooled AUC & Accuracy & Bal.\ acc. & Spec. \\
+\midrule
+\multirow{4}{*}{XGBoost} & 5 & 0.767 & 0.744 & 0.726 & 0.671 \\
+ & 10 & 0.785 & 0.744 & 0.739 & 0.722 \\
+ & 15 & 0.806 & 0.768 & 0.762 & 0.743 \\
+ & 20 & \textbf{0.818} & 0.782 & 0.775 & 0.753 \\
+\midrule
+\multirow{2}{*}{ShallowConvNet + age, sex} & 5 & 0.908 & 0.824 & 0.788 & 0.679 \\
+ & 20 & \textbf{0.924} & 0.858 & 0.839 & 0.782 \\
+\midrule
+\multirow{2}{*}{ShallowConvNet} & 5 & 0.887 & 0.803 & 0.787 & 0.741 \\
+ & 20 & \textbf{0.898} & 0.827 & 0.829 & 0.834 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The feature pipeline improves steadily with every extra five minutes, gaining 0.051 AUC from 5 to 20 minutes, and has not levelled off at 20. ShallowConvNet loses only 0.011--0.016. A likely reason is that the feature pipeline's subject-level quantiles get noisier with fewer windows (about 200 at 5 minutes), while the network scores 120 windows per subject at every length and averages them. With less recording, specificity falls more than sensitivity, so it is healthy subjects that are misclassified.
+
+\section{Discussion}
+
+\subsection{Why the deep networks do better}
+
+The deep networks beat the feature models by 0.08--0.10 AUC, while the five feature models differ by less than 0.02. The features, not the classifier, limit the feature pipeline. Two explanations are possible, and these experiments cannot separate them. Either the networks learn more useful features from the raw signal, or the gain comes from the training unit: the networks train on about 20,000 labelled windows per fold and average over each subject's windows, while the feature models train on about 230 subject rows. An epoch-level XGBoost, scoring each window's features and averaging per subject, would separate the two. \todo{run it}
+
+The size of the gap is the opposite of \citet{gemein2020}, who found networks barely better than features on TUAB. Part of the gain here could come from non-physiological differences between stroke and healthy recordings, such as equipment, ward, reference scheme or artefacts, which a network can learn more easily than fixed features.
+
+\subsection{What age and sex tell us}
+
+Age and sex alone reach an AUC of 0.77--0.79. That is the bar any EEG stroke classifier on this dataset has to clear before it can claim to detect anything beyond demographics. ShallowConvNet clears it by 0.11, and stacking improves on both sources, so the EEG carries information that age and sex do not explain. What the experiments do not show is how much of the EEG model's own score comes from age-related changes in the EEG. A model that recognises an older brain would also clear the bar. Chapter~\ref{ch:conclusion} lists the checks that would answer this.
+
+\subsection{Limits of these results}
+
+\begin{itemize}
+  \item \textbf{Repeats.} The deep networks and all Set B results use one cross-validation repeat. The fold-to-fold spread ($\pm 0.05$) is larger than several of the differences discussed, such as tuned against untuned, or 5 against 20 minutes for the network.
+  \item \textbf{Two subject sets.} The model comparison and the demographic results are on Set A, and the tuning and recording-length results on Set B.
+  \item \textbf{Healthy is not population healthy.} The healthy subjects are patients whose clinical EEG was read as normal.
+  \item \textbf{Significance.} The Wilcoxon tests over repeats are optimistic, because repeats share data \citep{bengio2004}. No DeLong test or bootstrap has been run yet.
+\end{itemize}

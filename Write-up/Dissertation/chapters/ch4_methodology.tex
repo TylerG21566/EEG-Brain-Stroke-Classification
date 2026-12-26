@@ -1,0 +1,152 @@
+\chapter{Methodology}
+\label{ch:method}
+
+This chapter walks through the pipeline, from the corpus files to subject-level predictions. Figure~\ref{fig:pipeline} shows the whole pipeline. Stages 1--4 and the feature models follow \citet{alhamed2026}, adapted to TUH; the deep networks, stacking and tuning are new.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.55cm, box/.style={draw, rounded corners, align=center, font=\scriptsize, minimum height=0.95cm, text width=1.75cm, fill=gray!10}, >={Stealth}]
+\node[box] (p1) {1. Format\\labels + EDF list};
+\node[box, right=of p1] (p2) {2. Preprocess\\250\,Hz, CAR,\\1--30\,Hz, eyes};
+\node[box, right=of p2] (p3) {3. Epoch\\3\,s, 50\%,\\z-score};
+\node[box, right=of p3] (p4) {4. Features\\1,565 per\\subject};
+\node[box, right=of p4] (p7) {5--7. In each fold:\\MI top 30 $\to$\\classifier};
+\node[box, below=1.1cm of p3] (cnn) {8. Deep nets\\raw 3\,s epochs,\\125\,Hz};
+\node[box, below=1.1cm of p1] (demo) {Age, sex\\(EDF header)};
+\node[box, right=of p7, yshift=-0.85cm] (comb) {Combiner\\(stacking)};
+\draw[->] (p1) -- (p2); \draw[->] (p2) -- (p3); \draw[->] (p3) -- (p4); \draw[->] (p4) -- (p7);
+\draw[->] (p2) |- (cnn);
+\draw[->] (p7) -| (comb); \draw[->] (cnn) -| (comb);
+\draw[->] (demo) -- ++(0,-0.95) -| (comb);
+\end{tikzpicture}
+\caption{The pipeline from the TUH corpus to evaluation. Stages 5--7 and the combiner run inside each cross-validation fold, on training subjects only. The stage numbers match the code (\texttt{p1}--\texttt{p8}).}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Dataset}
+
+\subsection{Labels and recordings}
+
+The signals come from the TUH EEG Corpus v2.0.2 \citep{obeid2016}. The labels come from the stroke and healthy tables of \citet{vivaldi2021}, published in the FDA EMATS repository. Those tables refer to subjects by their TUH v1 numbers, so they were matched to v2 patient IDs and sessions using the corpus headers, which were extracted into an SQLite database. Each EDF file's header gives its sample rate, duration, channel list, age and sex. Nine sessions with implausible ages or sexes were removed, leaving 356 labelled sessions (244 stroke, 112 healthy) from 337 patients. \todo{say what the 9 outliers were}
+
+A session can contain several EDF files. Each session's files were taken longest first and joined until 20 minutes in total, and the last file was cut short. Sessions without an EKG channel were dropped, because a third model on heart-rate variability is planned. \todo{the 289-patient set used in the main runs has one session per patient: state the rule that picked it}
+
+\subsection{Subjects}
+
+Table~\ref{tab:subjects} describes the 289 patients used in the main experiments. The stroke group is 19 years older on average, and more often male. Some earlier experiments used a second set of 354 sessions (all labelled sessions with an EKG channel, several per patient for some); Chapter~\ref{ch:results} says which set each result comes from. \todo{ideally rerun everything on one set}
+
+\begin{table}[ht]
+\centering
+\caption{The 289 patients used in the main experiments, one session each, at most 20 minutes per session.}
+\label{tab:subjects}
+\begin{tabular}{lrrrr}
+\toprule
+Group & Patients & Mean age (years) & Male & EEG (hours) \\
+\midrule
+Healthy & 97 & 47.1 & 35\% & 32.3 \\
+Stroke & 192 & 65.8 & 52\% & 63.3 \\
+\midrule
+Total & 289 & & & 95.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Preprocessing}
+
+Each session is processed independently, in parallel worker processes. The steps follow \citet{alhamed2026}:
+\begin{enumerate}
+  \item \textbf{Channel selection.} The 19 10--20 electrodes are read from each EDF, from the \texttt{-REF} or \texttt{-LE} channels, in a fixed order.
+  \item \textbf{Resampling} to 250\,Hz with a polyphase filter, from the file's own rate (250, 256, 400 or 1,000\,Hz). Files in one session are resampled to a common rate before joining.
+  \item \textbf{Common average reference.} The mean across the 19 channels is subtracted at each time point. This also removes the difference between the two reference schemes (Section~\ref{sec:confounds}).
+  \item \textbf{Band-pass filter}, 1--30\,Hz, FIR.
+  \item \textbf{Eye-artefact regression.} Each channel has 0.2 times its correlation with the mean of FP1 and FP2, times that mean, subtracted.
+\end{enumerate}
+
+\section{Epoching}
+
+Each preprocessed signal is cut into 3-second windows with 50\% overlap, the best setting of \citet{alhamed2026}. A 20-minute session gives about 800 windows. Each channel of each window is z-scored and clipped at $\pm 20$ standard deviations.
+
+\section{Feature Extraction}
+
+Three families of features are computed per window, then summarised per subject by five quantiles (10th, 25th, 50th, 75th and 90th percentile) across that subject's windows. Table~\ref{tab:features} gives the counts.
+
+\begin{table}[ht]
+\centering
+\caption{Feature count by family. Each per-window feature becomes five subject-level features (one per quantile).}
+\label{tab:features}
+\begin{tabularx}{\textwidth}{lXrr}
+\toprule
+Family & Per channel or pair & Per window & Per subject \\
+\midrule
+Shape & Skewness, kurtosis, histogram entropy & $3 \times 19 = 57$ & 285 \\
+Spectral (Welch) & 4 relative band powers, 6 band ratios, (delta+theta)/(alpha+beta), spectral mean, $1/f$ slope & $13 \times 19 = 247$ & 1,235 \\
+Asymmetry & Brain symmetry index for 8 left/right pairs, and their mean & 9 & 45 \\
+\midrule
+Total & & 313 & 1,565 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Feature Selection and Classifiers}
+
+Inside each training fold, mutual information ranks the 1,565 features and keeps the top 30. All five classifiers are then fitted on those 30, so they share their features within a fold. Missing values are filled with the training medians. The linear models and the SVM are standardised, and the trees are not. Table~\ref{tab:classifiers} gives the fixed settings.
+
+\begin{table}[ht]
+\centering
+\caption{Fixed settings of the five feature-based classifiers.}
+\label{tab:classifiers}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Model & Settings \\
+\midrule
+XGBoost & 60 trees, depth 2, learning rate 0.04, $\lambda = 20$, $\alpha = 1$, $\gamma = 0.1$, 70\% of features per tree \citep{alhamed2026} \\
+Random forest & 300 trees, minimum leaf size 2, $\sqrt{p}$ features per split \\
+SVM & RBF kernel, $C = 1$, $\gamma$ = ``scale''; Platt-scaled probabilities \\
+Logistic regression & L2 penalty, $C = 1$ \\
+LDA & \texttt{lsqr} solver, Ledoit--Wolf shrinkage, equal priors \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Deep Networks}
+
+The networks read the preprocessed signal from stage 2 directly; no hand-made features are used. Each signal is decimated to 125\,Hz, which is safe after the 30\,Hz low-pass filter. 120 evenly spaced 3-second windows are taken per subject, and each channel is z-scored and clipped as in stage 3. That gives inputs of 19 channels by 375 samples.
+
+All three networks are trained the same way. One fifth of each training fold's patients is held out for early stopping. Training uses Adam with learning rate $10^{-3}$, batches of 64 windows, and a loss weighted by the class ratio. It runs for at most 30 passes and stops after 5 passes without a better validation AUC, keeping the best weights. A subject's score is the mean of its windows' probabilities. Table~\ref{tab:nets} gives each network's settings, which follow the original papers.
+
+\begin{table}[ht]
+\centering
+\caption{The three deep networks.}
+\label{tab:nets}
+\begin{tabularx}{\textwidth}{llrX}
+\toprule
+Network & Type & Parameters & Settings \\
+\midrule
+EEGNet & CNN & 1.6k & EEGNet-8,2: 0.5\,s temporal kernel, depthwise spatial filters, separable convolution, dropout 0.25 \\
+ShallowConvNet & CNN & 33k & 40 temporal (0.1\,s) and 40 spatial filters, square, mean-pool 0.3\,s, log, dropout 0.5 \\
+ChronoNet & CNN + GRU & 136k & 3 inception blocks (kernels 2/4/8, stride 2), 4 densely connected GRU layers of 32 units \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Demographic Model and Stacking}
+
+The demographic model is a logistic regression on age and sex from the EDF headers. Missing ages are filled with the training median. It is combined with an EEG model by stacking (Section~\ref{sec:stacking}): an inner 5-fold patient-grouped cross-validation gives out-of-fold scores from both base models, a logistic regression on their log-odds is fitted to those scores, and both base models are refitted on the whole training fold. For a deep network this means six trainings per outer fold, five inner and one final.
+
+\section{Evaluation Protocol}
+
+Every model is scored by stratified 5-fold cross-validation grouped by patient, with the same seed, so every model sees the same test subjects in each fold and all results are paired. Feature models on the 354-session set were run with 10 repeats (different shuffles); deep networks and all runs on the 289-patient set with one. Each subject is scored once per repeat, by a model that never saw it. The threshold for the threshold-dependent metrics is fixed at 0.5.
+
+\section{Hyperparameter Tuning}
+
+\textbf{XGBoost.} A random search over 40 settings per outer fold, scored by a 3-fold patient-grouped inner cross-validation. It covers learning rate, number of trees, subsampling, L1 and L2 penalties, minimum child weight and booster type, with ranges from \citet{probst2019}. Trial 0 is the fixed setting.
+
+\textbf{ShallowConvNet.} Two stages per outer fold, scored by the fold's early-stopping validation AUC. Stage 1 sweeps the learning rate over $\{10^{-4}, 3 \times 10^{-4}, 10^{-3}, 3 \times 10^{-3}, 10^{-2}\}$. Stage 2 then draws 5 random settings of the number of filters (20--80) and temporal kernel length (0.1--0.5\,s) at the best learning rate \citep{wang2024}.
+
+\section{Recording-Length Experiment}
+
+To test how much EEG each subject needs, the 20-minute preprocessed signals were cut to their first 5, 10 and 15 minutes. A session's files are taken longest first, so the first $N$ minutes of a 20-minute session are the same signal an $N$-minute cap would select, and preprocessing did not need to be rerun. The only difference from a full rerun is that the eye-regression weight was fitted on 20 minutes. Features, selection and classifiers were then rerun at each length.
+
+\section{Implementation}
+
+The pipeline is written in Python. It uses MNE \citep{gramfort2013} for reading and filtering EDF files, scikit-learn \citep{pedregosa2011} and XGBoost \citep{chen2016} for the classical models, and PyTorch \citep{paszke2019} for the networks, trained on an Apple laptop GPU. Each stage reads its options from one configuration file and writes its outputs to disk, so later stages can be rerun without repeating preprocessing. Long deep-learning runs can be throttled to limit the GPU's heat, and resumed fold by fold after a crash. The code has 162 unit tests. \todo{repo link, line counts, test summary}

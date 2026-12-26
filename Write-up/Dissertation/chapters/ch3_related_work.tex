@@ -1,0 +1,61 @@
+\chapter{Related Work}
+\label{ch:related}
+
+This chapter surveys three bodies of work. The first is EEG stroke classification, the task itself. The second is deep learning on the TUH corpus, where the networks used here were developed. The third is work that combines EEG with demographic or clinical data, which is where this project's main question sits. The chapter ends by showing where the project fits. \todo{expand each section; Tamim's Ch.~3 is a good length guide}
+
+\section{EEG-Based Stroke Classification: A Survey}
+
+Table~\ref{tab:survey} summarises the studies most relevant to this work. They fall into two groups. Most record their own small cohort, typically 25--100 subjects, and report high accuracy on it \citep{giri2016,wilkinson2020,nurfirdausi2022,tong2024,tong2025,alhamed2026}. A smaller group uses a clinical archive or an emergency-department cohort \citep{erani2020,caiola2023,peterson2024}. Only the second group is close enough to compare with this work.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{EEG stroke classification studies surveyed in this work. ``Demographics'' says how age and sex were used, if at all. \todo{fill missing cells from the paper notes in Specs/DocumentLinks}}
+\label{tab:survey}
+\begin{tabularx}{\textwidth}{lp{2.6cm}lXX}
+\toprule
+Study & Data & Subjects & Model & Demographics \\
+\midrule
+\citet{giri2016} & Own cohort, EEG + EOG & \todo{n} & 1D CNN & Not used \\
+\citet{wilkinson2020} & Muse headband, 4 ch. & 25 & Bagged trees & Two of 26 input features \\
+\citet{nurfirdausi2022} & Own cohort & \todo{n} & Wavelet + feed-forward net & Not used \\
+\citet{tong2024} & Own cohort & 39 & VGG CNN on connectivity images & Not used \\
+\citet{tong2025} & Own cohort, 3 classes & 70 & LightGBM & Not used \\
+\citet{alhamed2026} & Kaggle archive & 40 & XGBoost & Not used \\
+\citet{erani2020} & ED, dry EEG & 100 & LR / neural net & Concatenated with EEG features \\
+\citet{caiola2023} & TUH v1.2 & \todo{n} & SVM, CNN, LSTM & Age- and sex-matched groups \\
+\citet{peterson2024} & TUH & 1,759 & Stacked XGBoost & Not used; age gap noted \\
+This work & TUH v2.0.2 & 289 & Features + 5 classifiers; 3 deep nets & Separate model, stacked \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\citet{peterson2024} is the closest prior work on data and task: ischaemic stroke against healthy subjects on TUH, with 374 stroke and 1,385 healthy subjects. A stacked ensemble of XGBoost models, each trained on a different family of EEG features, reached an AUC of 0.91 with one recording per subject and 0.95 with all recordings. The authors report the same age gap seen here (63.8 against 46.6 years) but do not adjust for it or test it, and age and sex were not available for the healthy group.
+
+\citet{caiola2023} classified normal, traumatic brain injury and stroke sessions from TUH, using both features and neural networks. They handled age by restriction and matching: ages were limited to 18--65, sex was matched, and age was matched within five years. The stroke one-versus-all AUC was about 0.84.
+
+\citet{erani2020} is the closest on method. In 100 emergency-department patients with suspected stroke, clinical variables alone reached an AUC of 0.62, EEG alone 0.78, and the two combined 0.80 with logistic regression and 0.88 with a neural network. The clinical variables were the best of age, sex and time since last known well, plus the RACE stroke score. The variables were concatenated with the EEG features into one model, and the comparison was stroke against ED mimics, not against healthy subjects.
+
+\section{Epoch Length and Recording Length}
+
+\citet{alhamed2026} found that on a fixed pipeline the window duration and overlap change the AUC substantially, with 3\,s and 50\% overlap best. Published studies disagree on window length \citep{nurfirdausi2022,tong2025}. Few report how many minutes of recording each subject contributes, and none of the surveyed studies varies it. \todo{check Peterson's 3-min windows vs total recording}
+
+\section{Deep Learning on TUH}
+
+TUH's abnormal-EEG subset (TUAB) is the standard benchmark for deep learning on clinical EEG. \citet{schirrmeister2017path} applied ShallowConvNet and a deeper CNN to it. \citet{roy2019} introduced ChronoNet for the same task. \citet{gemein2020} compared feature-based models with these networks under one protocol, and found the networks only slightly better, all reaching about 81--86\% accuracy. Chapter~\ref{ch:results} finds a much larger gap for stroke. \todo{verify Gemein's accuracy range}
+
+\section{Combining EEG with Demographics}
+
+Three ways of using age and sex appear in the literature.
+
+\textbf{As extra inputs.} \citet{gemein2020} appended age and sex to their feature vectors and gave them to their deep model, and gained 0.15 percentage points of accuracy on TUAB. \citet{vanleeuwen2019} added age to a CNN for abnormal-EEG detection without a significant gain. \citet{wilkinson2020} included age and sex among 26 features. None of these reports how well age and sex do on their own.
+
+\textbf{As something to remove.} \citet{caiola2023} matched groups on age and sex. \citet{snoek2019} and \citet{chyzhyk2022} review how to control confounds in predictive models: regressing them out inside each fold, or testing on a subset where the confound is independent of the label.
+
+\textbf{As a separate model, combined by stacking.} Stacking \citep{wolpert1992} is established for combining data sources. \citet{engemann2020} stacked separate MEG, MRI and fMRI models to predict brain age, and stacking beat every single source. Three literature searches carried out for this project found no study that stacks a separate demographic model with an EEG model for stroke. \todo{state the search terms and databases used}
+
+\section{The Gap and the Framing of This Work}
+
+Two gaps follow from the survey. First, the large-archive stroke studies either ignore the age gap \citep{peterson2024} or remove it by matching \citep{caiola2023}. None measures how much of the performance age and sex alone explain. Second, no stroke study compares feature models and deep networks on the same subjects and folds on a large archive.
+
+This project addresses both. It reports a demographic baseline and a stacked model next to every EEG result, and compares five feature-based classifiers with three deep networks on identical patient-grouped folds.

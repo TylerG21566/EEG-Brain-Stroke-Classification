@@ -1,0 +1,112 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+A classifier that separates stroke patients from healthy people is only useful if it has learned something about stroke. This chapter argues that, for EEG, that is harder to show than it looks. It sets out why this project moved to a large hospital archive and what new problem that move exposed, then states the aims, the evaluation strategy and the contributions.
+
+\section{Motivation}
+
+\subsection{Why EEG for stroke}
+
+Each year about 12 million people have a stroke and 6.5 million die from one. It is the second most common cause of death worldwide, and the third most common cause of death and disability combined \citep{feigin2022}. Most strokes are ischaemic, caused by a clot, and the treatments for them, clot-dissolving drugs and mechanical clot removal, work best the sooner they start and are time-limited to hours after onset. In a typical untreated ischaemic stroke, about 1.9 million neurons are lost every minute \citep{saver2006}.
+
+Those treatments cannot start until a CT or MRI scan has ruled out a bleed. Scanners are fixed in hospitals, so the time it takes to reach one is part of the delay. EEG measures something different: not the structure of the brain, but its electrical activity, through electrodes on the scalp. The equipment is portable, cheap and quick to fit, and dry-electrode systems have already been tested in ambulances \citep{vanstigt2023}. Brain tissue that loses its blood supply changes its electrical activity within minutes, typically slowing into the delta and theta bands and becoming asymmetric between the hemispheres \citep{finnigan2013}. EEG cannot replace a scan, but an automated EEG reading could help decide where an ambulance goes.
+
+\subsection{A sequence of shortcuts}
+
+Published EEG stroke classifiers report accuracies of 90\% and above \citep{tong2024,tong2025}. Much of that literature, however, is built on a few dozen subjects, and a classifier can score well by learning something other than stroke. Machine learning models are known to take shortcuts like this: any feature that separates the classes in the training data will do, whether it is the disease or the hospital the image came from \citep{zech2018,geirhos2020}.
+
+This project is the third in a line of University of Manchester projects on EEG stroke classification, and the line can be read as a sequence of such shortcuts being found and removed.
+\begin{itemize}
+  \item \citet{alhamed2026} held one feature pipeline fixed and studied how the EEG should be cut into windows. His best run reached an AUC of 0.898, but on a public 40-subject dataset that was later judged to be probably synthetic, so the results may say more about how the data were generated than about stroke. \todo{say how the synthetic finding was made}
+  \item \citet{ujjwal2025} used real clinical recordings of stroke patients from the Temple University Hospital (TUH) archive, but took the healthy controls from a separate research dataset. When each class comes from a different source, a classifier can separate the sources (their equipment, protocol and noise) rather than the conditions.
+  \item This project takes both classes from the same archive. The TUH EEG Corpus \citep{obeid2016} contains over 26,000 clinical sessions recorded at one hospital, and published tables label a subset of them as stroke or healthy \citep{vivaldi2021,caiola2023}. Both classes share one hospital and one clinical routine.
+\end{itemize}
+
+Removing the dataset shortcut exposes the next one. In the labelled TUH subset, the stroke patients are on average 19 years older than the healthy subjects (66 against 47), and more often male (52\% against 35\%). Age changes the EEG on its own: background rhythms slow and the shape of the spectrum flattens \citep{donoghue2020}. So a classifier could reach a high score simply by recognising an older brain. The largest stroke study on TUH, \citet{peterson2024}, reports AUCs of 0.91--0.95 and notes the same age gap, but does not measure how much of its score the gap explains.
+
+\section{Research Questions}
+
+This project asks two questions.
+
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item On a large single-hospital archive, how well can stroke be told apart from healthy EEG, and do networks that learn from the raw signal beat a pipeline of hand-made features?
+  \item How much of that performance do age and sex explain by themselves, and does the EEG add anything beyond them?
+\end{enumerate}
+
+The first question is answered by adapting the feature pipeline of \citet{alhamed2026} to the TUH data, running five classifiers on it, and comparing them with three deep networks on exactly the same patients and folds. The second is answered by building a model that sees only age and sex, scoring it on its own, and then stacking it with each EEG model. If the EEG model has learned only age, the stacked model should be no better than the demographic one.
+
+\section{Aims and Objectives}
+
+\subsection{Aims}
+
+\begin{enumerate}
+  \item Build a stroke-versus-healthy classifier on the TUH EEG Corpus with no information leaking from test patients into training.
+  \item Compare hand-made features with deep networks on equal terms.
+  \item Measure the contribution of age and sex separately from that of the EEG.
+  \item Check that the conclusions do not hinge on modelling choices that are easy to get wrong or easy to over-tune: hyperparameter settings, and how much recording each patient contributes.
+\end{enumerate}
+
+\subsection{Objectives}
+
+\begin{enumerate}[label=\arabic*)]
+  \item Match the published stroke and healthy labels to the corpus files, and handle what makes a clinical archive messy: mixed sample rates, two reference schemes, and sessions split across several files.
+  \item Split every experiment by patient, and fit everything that learns from data (feature selection, tuning, the stacking combiner) inside the training folds only.
+  \item Run five feature-based classifiers and three deep networks on identical folds, so that every comparison is paired.
+  \item Report the demographic model's score on its own, and a stacked EEG-plus-demographics score next to every EEG-only score.
+  \item Use AUC as the headline metric, because it needs no threshold, and report balanced accuracy, sensitivity and specificity at a fixed threshold of 0.5.
+  \item Test nested hyperparameter tuning against fixed published settings.
+  \item Measure performance with 5, 10, 15 and 20 minutes of EEG per session.
+\end{enumerate}
+
+\section{Evaluation Strategy}
+
+A high AUC on its own proves little in this setting, so the evaluation is designed around the ways it could be inflated.
+
+\textbf{The same patient on both sides of a split.} A model that has seen a patient in training can recognise them at test time, and the score then measures memory, not generalisation \citep{saeb2017}. In TUH one patient can have several sessions, and one session several files, so it is not enough to split by recording. Every split in this project, including the deep networks' early-stopping split, is made by patient.
+
+\textbf{Decisions made with the test data.} Choosing features, settings or combination weights using the patients that will later be tested gives optimistic results \citep{varma2006,cawley2010}. Each of these steps is therefore refitted inside every training fold, using an inner cross-validation where it needs one.
+
+\textbf{The confound.} Rather than removing age from the data, the project measures it. The demographic model's AUC is the baseline that any EEG model has to beat, and the stacked model shows whether the EEG adds to it.
+
+All models are scored on the same patient-grouped folds with the same seed, so their results can be compared fold by fold. AUC \citep{hanley1982} is the headline metric throughout.
+
+\section{Contributions}
+
+\begin{enumerate}
+  \item \textbf{A clean stroke-versus-healthy dataset from one hospital.} The published TUH label tables \citep{vivaldi2021} are matched to the v2.0.2 corpus, and a pipeline runs from raw EDF files to patient-level predictions with both classes drawn from the same source.
+  \item \textbf{A paired comparison of features and deep networks.} Five feature-based classifiers perform almost identically (pooled AUC 0.807--0.822), so the features limit them, not the classifier. All three deep networks beat them by 0.07--0.10 on the same folds.
+  \item \textbf{A demographic baseline and a stacked model.} Age and sex alone reach an AUC of 0.789. ShallowConvNet on the EEG alone reaches 0.898, and the two stacked together 0.924 (Figure~\ref{fig:teaser}). To our knowledge, no earlier EEG stroke study reports either (Chapter~\ref{ch:related}).
+  \item \textbf{Two negative results.} Nested tuning did not improve XGBoost or ShallowConvNet beyond the noise \citep{probst2019}. Cutting each session from 20 to 5 minutes cost ShallowConvNet only 0.016 AUC, against 0.051 for the feature pipeline.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar, width=0.62\textwidth, height=6.2cm,
+  xmin=0.70, xmax=0.95, xlabel={Pooled AUC (289 patients, 5 folds)},
+  ytick={1,2,3,4}, yticklabels={Age + sex alone, XGBoost (features), ShallowConvNet (raw EEG), ShallowConvNet + age + sex},
+  y dir=reverse, bar width=12pt,
+  nodes near coords, nodes near coords align={horizontal},
+  every node near coord/.append style={font=\small, /pgf/number format/fixed, /pgf/number format/precision=3},
+  enlarge y limits=0.2, axis x line*=bottom, axis y line*=left,
+  yticklabel style={font=\small},
+]
+\addplot[fill=gray!50, draw=gray] coordinates {(0.789,1) (0.818,2) (0.898,3) (0.924,4)};
+\end{axis}
+\end{tikzpicture}
+\caption{The bar any EEG model has to clear. On the same 289 patients and folds, age and sex alone reach 0.789. The EEG network clears it by 0.11, and stacking the two beats either alone.}
+\label{fig:teaser}
+\end{figure}
+
+\section{Scope and Limitations}
+
+The results describe one hospital's archive, and three limits follow from that. First, the healthy group are patients whose clinical EEG was reported as normal, not members of the public. Second, the stroke recordings were made at unknown times after onset, so the task is not acute triage. Third, the realistic triage question is stroke against conditions that mimic it, which needs a different dataset. No external cohort was available for validation. The deep networks were run with a single cross-validation repeat, so their error bars are wider than those of the feature models. \todo{update if more repeats are run}
+
+\section{Structure of the Dissertation}
+
+\textbf{Chapter~\ref{ch:background}} introduces stroke and EEG for a computer-science reader, the classical and deep models used, the stacking method, and the confounds specific to clinical EEG.
+\textbf{Chapter~\ref{ch:related}} reviews EEG stroke classification, deep learning on TUH, and earlier attempts to combine EEG with demographics, and identifies the gap this project fills.
+\textbf{Chapter~\ref{ch:method}} describes the dataset, preprocessing, features, models and evaluation protocol.
+\textbf{Chapter~\ref{ch:results}} presents and discusses the results of each experiment.
+\textbf{Chapter~\ref{ch:conclusion}} reviews the project against its objectives and sets out what should be tested next.

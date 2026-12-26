@@ -1,0 +1,62 @@
+% Dissertation draft. Layout follows Tamim Alhamed's 2026 UoM CS project report (Specs/info/Tamim/Tamim.pdf):
+% title page, epigraph, acknowledgements, abstract, contents / figures / tables, six chapters, author-year citations.
+% Build: latexmk -pdf main.tex   (or: pdflatex main && bibtex main && pdflatex main && pdflatex main)
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usepackage[round]{natbib}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\captionsetup{font=small,labelfont=bf}
+
+% Draft notes: red inline markers. Set \drafttrue -> \draftfalse to hide them all.
+\newif\ifdraft \drafttrue
+\newcommand{\todo}[1]{\ifdraft{\color{red}\textbf{[TODO: #1]}}\fi}
+
+\newcommand{\reporttitle}{Stroke, or Just Getting Older?}
+\newcommand{\reportsubtitle}{EEG-Based Stroke Classification on a Large Clinical Archive:\\Feature Models, Deep Networks and Demographic Stacking}
+\newcommand{\reportauthor}{Tyler Goyea}
+\newcommand{\reportsupervisor}{Dr.~Fumie Costen}
+
+\begin{document}
+
+\pagenumbering{roman}
+\input{frontmatter/title}
+\input{frontmatter/epigraph}
+\input{frontmatter/acknowledgements}
+\input{frontmatter/abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_background}
+\input{chapters/ch3_related_work}
+\input{chapters/ch4_methodology}
+\input{chapters/ch5_results_discussion}
+\input{chapters/ch6_conclusion}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
